@@ -30,7 +30,9 @@ Neue Fassungen holt `brew upgrade`, die Kartendaten nur dann, wenn sie sich geä
 
 Fragt macOS beim Start, ob Guster-Rad auf den Ordner „Downloads“ zugreifen darf, könnt ihr ablehnen: Das Spiel sucht dort nur nach den Kartendaten, und die liegen schon an ihrem Platz.
 
-Die App ist nicht von Apple notarisiert. Damit sie ohne Freigabe in den Systemeinstellungen startet, entfernt der Cask nach Installation und Update die Quarantäne-Markierung von macOS, nur für diese App. Das ist nicht der von Homebrew empfohlene Weg. Wer das nicht möchte, lädt die beiden Dateien direkt herunter und gibt die App beim ersten Start frei (Systemeinstellungen → „Datenschutz & Sicherheit“ → „Dennoch öffnen“). Auf einem Mac haben wir das Spiel noch nicht gestartet.
+Die App ist nicht von Apple notarisiert. Damit sie ohne Freigabe in den Systemeinstellungen startet, entfernt der Cask nach Installation und Update die Quarantäne-Markierung von macOS, nur für diese App. Das ist nicht der von Homebrew empfohlene Weg. Wer das nicht möchte, lädt die beiden Dateien direkt herunter und gibt die App beim ersten Start frei (Systemeinstellungen → „Datenschutz & Sicherheit“ → „Dennoch öffnen“).
+
+Auf einem Testrechner von GitHub (Apple-Chip, macOS 26) ließ sich das Spiel mit diesem Befehl installieren und öffnen, fand seine Kartendaten und lief eine kurze Probefahrt durch, aber ohne Bild und Ton. Mit Bild haben wir es auf einem Mac noch nicht gespielt.
 
 Das Spiel belegt bis zu 10,5 GB Arbeitsspeicher, gemessen unter Linux; Macs mit 8 GB reichen nicht.
 
