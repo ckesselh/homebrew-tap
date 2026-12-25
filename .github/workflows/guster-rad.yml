@@ -1,0 +1,153 @@
+# Installs Guster-Rad on a real Mac from the casks of this commit, the way the README says, starts it
+# without a window and takes it off again. The runner has less memory than the game wants (7 GB, up to
+# 10.5 GB), so how far a whole game gets there is only reported.
+name: Guster-Rad
+
+on:
+  push:
+    paths:
+      - Casks/guster-rad.rb
+      - Casks/guster-rad-daten.rb
+      - .github/workflows/guster-rad.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guster-rad-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  APP: /Applications/Guster-Rad.app
+  HOMEBREW_NO_ANALYTICS: 1
+  HOMEBREW_NO_ENV_HINTS: 1
+  HOMEBREW_NO_INSTALL_CLEANUP: 1
+
+jobs:
+  mac:
+    name: Install, start, uninstall
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The Mac
+        timeout-minutes: 2
+        run: |
+          echo "macOS $(sw_vers -productVersion), $(uname -m), $(($(sysctl -n hw.memsize) / 1073741824)) GB of memory"
+          df -h /
+
+      # First the newest Homebrew, then this commit as the tap. After that nothing may fetch the
+      # published state over it.
+      - name: This commit as the tap
+        timeout-minutes: 10
+        run: |
+          brew update --quiet
+          brew --version
+          tap="$(brew --repository)/Library/Taps/ckesselh/homebrew-tap"
+          mkdir -p "$(dirname "$tap")"
+          cp -R "$GITHUB_WORKSPACE" "$tap"
+          echo "HOMEBREW_NO_AUTO_UPDATE=1" >>"$GITHUB_ENV"
+          git -C "$tap" log -1 --format='%h %s'
+
+      - name: Install
+        timeout-minutes: 25
+        run: |
+          brew install --cask ckesselh/tap/guster-rad-daten ckesselh/tap/guster-rad
+          brew list --cask --versions guster-rad guster-rad-daten
+          df -h /
+
+      - name: Spelling of the casks
+        timeout-minutes: 5
+        run: brew style --cask ckesselh/tap/guster-rad ckesselh/tap/guster-rad-daten
+
+      - name: App and map data lie where they should
+        timeout-minutes: 5
+        run: |
+          version=$(brew list --cask --versions guster-rad-daten | awk '{print $2}')
+          data="$HOME/Library/Application Support/Guster-Rad/GusterRad-v$version-daten.pck"
+          echo "DATA=$data" >>"$GITHUB_ENV"
+          ls -l "$data"
+          test -f "$data"
+          test -x "$APP/Contents/MacOS/Guster-Rad"
+          lipo -archs "$APP/Contents/MacOS/Guster-Rad"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          if xattr -lr "$APP" | grep com.apple.quarantine; then
+            echo "::error::the app still carries the quarantine"
+            exit 1
+          fi
+
+      # --quit-after: pictures until it ends. The words of the game reach a file only when it ends by itself.
+      - name: The game finds its map data
+        timeout-minutes: 5
+        run: |
+          GR_TEST=1 "$APP/Contents/MacOS/Guster-Rad" --headless --audio-driver Dummy --quit-after 5 </dev/null 2>&1 | tee start.log
+          grep -qF "land: $DATA" start.log
+
+      # The way a double click takes, past Gatekeeper.
+      - name: macOS opens the app without asking
+        timeout-minutes: 5
+        run: |
+          open -n -g --env GR_TEST=1 --stdout "$PWD/open.log" --stderr "$PWD/open.err" "$APP" --args --headless --audio-driver Dummy --quit-after 5
+          for _ in $(seq 120); do
+            if grep -qF "land: $DATA" open.log 2>/dev/null; then
+              cat open.log
+              exit 0
+            fi
+            sleep 2
+          done
+          cat open.log open.err || true
+          echo "::error::the app did not start"
+          exit 1
+
+      # script gives the game a terminal, so that every line is there at once and not only at the end.
+      - name: As far into a new game as the memory goes (reported only)
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          GR_TEST=1 script -q /dev/null "$APP/Contents/MacOS/Guster-Rad" --headless --audio-driver Dummy --fixed-fps 60 \
+            --quit-after 90000 -- --smoke --trip --patience=900 </dev/null >game.log 2>&1 &
+          game=$!
+          for _ in $(seq 100); do
+            kill -0 "$game" 2>/dev/null || break
+            sleep 10
+          done
+          if kill -0 "$game" 2>/dev/null; then
+            end="was still running after 1000 seconds"
+            pkill -x Guster-Rad || true
+            sleep 5
+          else
+            code=0
+            wait "$game" || code=$?
+            end="ended with $code"
+          fi
+          tr -d '\r' <game.log | { grep -v '^world:   ' || true; } | tail -60
+          far="did not begin"
+          if grep -q '^land: ' game.log; then far="opened the map data"; fi
+          if grep -q '^world: Terrain in' game.log; then far="built the ground"; fi
+          if grep -q '^world: told everybody' game.log; then far="built the whole world"; fi
+          if grep -q '^OK .*a new game begins' game.log; then far="began a new game"; fi
+          if grep -q '^GR_PASS' game.log; then far="played the whole trip"; fi
+          {
+            echo "### Guster-Rad on macOS $(sw_vers -productVersion), $(uname -m)"
+            echo "The game $far and $end."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          sysctl vm.swapusage
+
+      - name: Uninstall, the saved games stay
+        timeout-minutes: 5
+        run: |
+          saved="$HOME/Library/Application Support/Godot/app_userdata/Guster-Rad"
+          mkdir -p "$saved"
+          echo "a saved game" >"$saved/spielstand.cfg"
+          brew uninstall --cask guster-rad guster-rad-daten
+          test ! -e "$APP"
+          test ! -e "$DATA"
+          test -s "$saved/spielstand.cfg"
+          echo "What is left:"
+          find "$HOME/Library" "$HOME/Pictures" \( -iname '*gusterrad*' -o -iname '*guster-rad*' \) -print 2>/dev/null || true
