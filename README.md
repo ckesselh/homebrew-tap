@@ -34,7 +34,7 @@ Die App ist nicht von Apple notarisiert. Damit sie ohne Freigabe in den Systemei
 
 Auf einem Testrechner von GitHub (Apple-Chip, macOS 26) ließ sich das Spiel mit diesem Befehl installieren und öffnen, fand seine Kartendaten und lief eine kurze Probefahrt durch, aber ohne Bild und Ton. Mit Bild haben wir es auf einem Mac noch nicht gespielt.
 
-Das Spiel belegt bis zu 10,5 GB Arbeitsspeicher, gemessen unter Linux; Macs mit 8 GB reichen nicht.
+Das Spiel allein belegt etwa 12 bis 14 GB Arbeitsspeicher, gemessen unter Linux. 16 GB sind nötig, 32 GB sind besser.
 
 `brew uninstall --cask guster-rad guster-rad-daten` entfernt App und Kartendaten. Spielstände und Einstellungen bleiben. Mit `--zap` kommen auch sie in den Papierkorb.
 

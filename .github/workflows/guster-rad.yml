@@ -1,6 +1,6 @@
 # Installs Guster-Rad on a real Mac from the casks of this commit, the way the README says, starts it
-# without a window and takes it off again. The runner has less memory than the game wants (7 GB, up to
-# 10.5 GB), so how far a whole game gets there is only reported.
+# without a window and takes it off again. The runner has less memory than the game wants (7 GB, about
+# 12 to 14 GB), so how far a whole game gets there is only reported.
 name: Guster-Rad
 
 on:
