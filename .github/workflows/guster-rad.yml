@@ -180,6 +180,44 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
           sysctl vm.swapusage
 
+      # With little memory the game spares it by itself, and --probe writes what it takes at five places
+      # into probe.txt. No GR_TEST here: with it the game does not look at the machine. The runner has no
+      # real graphics card, so only the start, the choice and the file count, not the pictures a second.
+      - name: The game spares memory by itself and measures it
+        if: matrix.method == 'Install'
+        timeout-minutes: 25
+        run: |
+          version=$(awk -F'"' '/^  version / {print $2}' "$TAP/Casks/guster-rad.rb")
+          if [ "$(printf '%s\n' 0.1.3-beta "$version" | sort -V | head -n 1)" != 0.1.3-beta ]; then
+            echo "$version cannot do this yet"
+            exit 0
+          fi
+          probe="$HOME/Library/Application Support/Godot/app_userdata/Guster-Rad/probe.txt"
+          test ! -e "$probe"
+          script -q /dev/null "$APP/Contents/MacOS/Guster-Rad" --headless --audio-driver Dummy \
+            -- --play=chris --probe=15 </dev/null >probe.log 2>&1 &
+          game=$!
+          for _ in $(seq 120); do
+            if [ -s "$probe" ] || ! kill -0 "$game" 2>/dev/null; then break; fi
+            sleep 10
+          done
+          pkill -x Guster-Rad || true
+          sleep 5
+          tr -d '\r' <probe.log | grep -E '^(land|lean|GR_|SCRIPT ERROR|ERROR)' | head -n 40 || true
+          sysctl vm.swapusage
+          if [ ! -s "$probe" ]; then
+            tr -d '\r' <probe.log | tail -n 40
+            echo "::error::the game wrote no probe.txt"
+            exit 1
+          fi
+          {
+            echo '```'
+            cat "$probe"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -q 'vom Spiel gewählt' "$probe"
+          grep -q 'sparen: ja' "$probe"
+
       - name: Uninstall, the saved games stay
         timeout-minutes: 5
         run: |
