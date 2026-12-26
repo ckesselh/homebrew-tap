@@ -26,13 +26,13 @@ brew install --cask ckesselh/tap/guster-rad-daten ckesselh/tap/guster-rad
 
 Das Spiel besteht aus zwei Paketen, und der Befehl nennt beide: die Kartendaten (`guster-rad-daten`, 1,9 GB) und die App (`guster-rad`, 1,7 GB). Homebrew installiert aus einem fremden Tap nur, was ausdrücklich genannt ist, und fragt vorher bei jedem der beiden nach; `y` bestätigt. Die App liegt danach in „Programme“, die Kartendaten in `~/Library/Application Support/Guster-Rad`. Wer die beiden Dateien schon von Hand dorthin gelegt hat, hängt `--adopt` an den Befehl an.
 
-Neue Fassungen holt `brew upgrade`, die Kartendaten nur dann, wenn sie sich geändert haben. Wer nur das Spiel aktualisieren möchte, holt am besten zuerst die Kartendaten und dann die App mit `brew upgrade --cask guster-rad-daten && brew upgrade --cask guster-rad`. Passen App und Kartendaten nicht zusammen, sagt das Spiel beim Start, welche Datei es braucht. Wer danach Platz schaffen möchte, löscht mit `brew cleanup --prune=all guster-rad guster-rad-daten` die Downloads beider Pakete aus dem Zwischenspeicher von Homebrew.
+Neue Versionen holt `brew upgrade`, die Kartendaten nur dann, wenn sie sich geändert haben. Wer nur das Spiel aktualisieren möchte, holt am besten zuerst die Kartendaten und dann die App mit `brew upgrade --cask guster-rad-daten && brew upgrade --cask guster-rad`. Passen App und Kartendaten nicht zusammen, sagt das Spiel beim Start, welche Datei es braucht. Wer danach Platz schaffen möchte, löscht mit `brew cleanup --prune=all guster-rad guster-rad-daten` die Downloads beider Pakete aus dem Zwischenspeicher von Homebrew.
 
 Die App ist nicht von Apple notarisiert. Damit sie ohne Freigabe in den Systemeinstellungen startet, entfernt der Cask nach Installation und Update die Quarantäne-Markierung von macOS, nur für diese App. Das ist nicht der von Homebrew empfohlene Weg. Wer das nicht möchte, lädt die beiden Dateien direkt herunter und gibt die App beim ersten Start frei (Systemeinstellungen → „Datenschutz & Sicherheit“ → „Dennoch öffnen“).
 
 Auf einem Testrechner von GitHub (Apple-Chip, macOS 26) ließ sich das Spiel mit diesem Befehl installieren und öffnen, fand seine Kartendaten und lief eine kurze Probefahrt durch, aber ohne Bild und Ton. Mit Bild haben wir es auf einem Mac noch nicht gespielt.
 
-Das Spiel allein belegt etwa 12 bis 15 GB Arbeitsspeicher, gemessen unter Linux. 16 GB sind nötig, 32 GB sind besser.
+Ihr braucht 16 GB Arbeitsspeicher, 32 GB sind besser. Mit 32 GB belegt das Spiel 12 bis 15 GB. Mit 16 GB stellt es sich von selbst sparsamer ein und belegt weniger. Wie viel es genau ist, haben wir auf einem Mac noch nicht gemessen, und selbst gespielt haben wir es dort auch noch nicht. Daneben solltet ihr möglichst wenig anderes laufen lassen.
 
 `brew uninstall --cask guster-rad guster-rad-daten` entfernt App und Kartendaten. Spielstände und Einstellungen bleiben. Mit `--zap` kommen auch sie in den Papierkorb.
 
