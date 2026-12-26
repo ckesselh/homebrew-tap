@@ -40,8 +40,8 @@ cask "guster-rad" do
     die Quarantäne-Markierung von macOS, nur für diese App. Das ist nicht der
     von Homebrew empfohlene Weg.
 
-    Das Spiel braucht die Kartendaten aus dem Cask guster-rad-daten. Wer nur ein
-    einzelnes Paket aktualisiert, nennt beide:
-      brew upgrade --cask guster-rad guster-rad-daten
+    Wer nur das Spiel aktualisieren möchte, holt am besten zuerst die
+    Kartendaten und dann die App:
+      brew upgrade --cask guster-rad-daten && brew upgrade --cask guster-rad
   EOS
 end

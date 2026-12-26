@@ -30,11 +30,18 @@ env:
 
 jobs:
   mac:
-    name: Install, start, uninstall
+    name: ${{ matrix.method }}, start, uninstall
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [Install, Upgrade]
     runs-on: macos-latest
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
       - name: The Mac
         timeout-minutes: 2
@@ -52,28 +59,61 @@ jobs:
           tap="$(brew --repository)/Library/Taps/ckesselh/homebrew-tap"
           mkdir -p "$(dirname "$tap")"
           cp -R "$GITHUB_WORKSPACE" "$tap"
+          echo "TAP=$tap" >>"$GITHUB_ENV"
           echo "HOMEBREW_NO_AUTO_UPDATE=1" >>"$GITHUB_ENV"
           git -C "$tap" log -1 --format='%h %s'
+
+      - name: Start with the parent of this commit
+        if: matrix.method == 'Upgrade'
+        run: git -C "$TAP" checkout --detach HEAD^
 
       - name: Install
         timeout-minutes: 25
         run: |
           brew install --cask ckesselh/tap/guster-rad-daten ckesselh/tap/guster-rad
-          brew list --cask --versions guster-rad guster-rad-daten
+          df -h /
+
+      - name: Check the previous installation
+        if: matrix.method == 'Upgrade'
+        timeout-minutes: 5
+        run: &check_installation |
+          version() { awk -F'"' '/^  version / {print $2}' "$TAP/Casks/$1.rb"; }
+          game=$(version guster-rad)
+          map=$(version guster-rad-daten)
+          brew list --cask --versions guster-rad | grep -Fx "guster-rad $game"
+          brew list --cask --versions guster-rad-daten | grep -Fx "guster-rad-daten $map"
+          folder="$HOME/Library/Application Support/Guster-Rad"
+          data="$folder/GusterRad-v$map-daten.pck"
+          shopt -s nullglob
+          maps=("$folder"/*.pck)
+          ls -la "$folder"
+          test "${#maps[@]}" -eq 1
+          test "${maps[0]}" = "$data"
+          test -s "$data"
+          echo "DATA=$data" >>"$GITHUB_ENV"
+
+      - name: Clear the downloads and upgrade to this commit
+        if: matrix.method == 'Upgrade'
+        timeout-minutes: 25
+        run: |
+          brew cleanup --prune=all guster-rad guster-rad-daten
+          df -h /
+          git -C "$TAP" checkout --detach "$GITHUB_SHA"
+          brew upgrade --cask guster-rad-daten
+          brew upgrade --cask guster-rad
           df -h /
 
       - name: Spelling of the casks
         timeout-minutes: 5
         run: brew style --cask ckesselh/tap/guster-rad ckesselh/tap/guster-rad-daten
 
-      - name: App and map data lie where they should
+      - name: Check the installation of this commit
+        timeout-minutes: 5
+        run: *check_installation
+
+      - name: Check the app and its signature
         timeout-minutes: 5
         run: |
-          version=$(brew list --cask --versions guster-rad-daten | awk '{print $2}')
-          data="$HOME/Library/Application Support/Guster-Rad/GusterRad-v$version-daten.pck"
-          echo "DATA=$data" >>"$GITHUB_ENV"
-          ls -l "$data"
-          test -f "$data"
           test -x "$APP/Contents/MacOS/Guster-Rad"
           lipo -archs "$APP/Contents/MacOS/Guster-Rad"
           codesign --verify --deep --strict --verbose=2 "$APP"
@@ -87,7 +127,7 @@ jobs:
         timeout-minutes: 5
         run: |
           GR_TEST=1 "$APP/Contents/MacOS/Guster-Rad" --headless --audio-driver Dummy --quit-after 5 </dev/null 2>&1 | tee start.log
-          grep -qF "land: $DATA" start.log
+          grep -qxF "land: $DATA" start.log
 
       # The way a double click takes, past Gatekeeper.
       - name: macOS opens the app without asking
@@ -107,6 +147,7 @@ jobs:
 
       # script gives the game a terminal, so that every line is there at once and not only at the end.
       - name: As far into a new game as the memory goes (reported only)
+        if: matrix.method == 'Install'
         continue-on-error: true
         timeout-minutes: 20
         run: |
