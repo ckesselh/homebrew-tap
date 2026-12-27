@@ -181,8 +181,8 @@ jobs:
           sysctl vm.swapusage
 
       # With little memory the game spares it by itself, and --probe writes what it takes at five places
-      # into probe.txt. No GR_TEST here: with it the game does not look at the machine. The runner has no
-      # real graphics card, so only the start, the choice and the file count, not the pictures a second.
+      # into Messung.txt. No GR_TEST here: with it the game does not look at the machine. The runner has no
+      # real graphics card and no window in front, so the places count as not visited: only the choice, the memory and the file count.
       - name: The game spares memory by itself and measures it
         if: matrix.method == 'Install'
         timeout-minutes: 25
@@ -192,7 +192,7 @@ jobs:
             echo "$version cannot do this yet"
             exit 0
           fi
-          probe="$HOME/Library/Application Support/Godot/app_userdata/Guster-Rad/probe.txt"
+          probe="$HOME/Library/Application Support/Godot/app_userdata/Guster-Rad/Messung.txt"
           test ! -e "$probe"
           script -q /dev/null "$APP/Contents/MacOS/Guster-Rad" --headless --audio-driver Dummy \
             -- --play=chris --probe=15 </dev/null >probe.log 2>&1 &
@@ -207,7 +207,7 @@ jobs:
           sysctl vm.swapusage
           if [ ! -s "$probe" ]; then
             tr -d '\r' <probe.log | tail -n 40
-            echo "::error::the game wrote no probe.txt"
+            echo "::error::the game wrote no Messung.txt"
             exit 1
           fi
           {
