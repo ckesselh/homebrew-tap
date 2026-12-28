@@ -1,6 +1,6 @@
 cask "guster-rad" do
-  version "0.2.1-beta"
-  sha256 "fecc4f003cea401381b77f7474b7291fad3c5525d232f39bbcd8952df819a8f1"
+  version "0.2.3-beta"
+  sha256 "f044f8b2d714b5300487a88030b44beb865a8ed1c6644a96407445155b69ab07"
 
   url "https://github.com/ckesselh/gusterath-download/releases/download/v#{version}/GusterRad-v#{version}-macos-universal.zip"
   name "Guster-Rad"
@@ -16,7 +16,6 @@ cask "guster-rad" do
     end
   end
 
-  depends_on cask: "ckesselh/tap/guster-rad-daten"
   depends_on macos: :ventura
 
   app "Guster-Rad.app"
@@ -30,9 +29,11 @@ cask "guster-rad" do
   end
 
   zap trash: [
-    "~/Library/Application Support/Godot/app_userdata/Guster-Rad",
-    "~/Library/Saved Application State/de.mucha-productions.gusterrad.savedState",
-  ]
+        "~/Library/Application Support/Godot/app_userdata/Guster-Rad",
+        "~/Library/Application Support/Guster-Rad/geladen",
+        "~/Library/Saved Application State/de.mucha-productions.gusterrad.savedState",
+      ],
+      rmdir: "~/Library/Application Support/Guster-Rad"
 
   caveats <<~EOS
     Die App ist nicht von Apple notarisiert. Damit sie ohne Freigabe in den
@@ -40,8 +41,7 @@ cask "guster-rad" do
     die Quarantäne-Markierung von macOS, nur für diese App. Das ist nicht der
     von Homebrew empfohlene Weg.
 
-    Wer nur das Spiel aktualisieren möchte, holt am besten zuerst die
-    Kartendaten und dann die App:
-      brew upgrade --cask guster-rad-daten && brew upgrade --cask guster-rad
+    Die Kartendaten (rund 2,9 GB) holt das Spiel beim ersten Start selbst.
+    Das alte Paket guster-rad-daten braucht ihr nicht mehr.
   EOS
 end

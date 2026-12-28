@@ -36,7 +36,7 @@ jobs:
       matrix:
         method: [Install, Upgrade]
     runs-on: macos-latest
-    timeout-minutes: 75
+    timeout-minutes: 135
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,54 +62,54 @@ jobs:
           echo "TAP=$tap" >>"$GITHUB_ENV"
           echo "HOMEBREW_NO_AUTO_UPDATE=1" >>"$GITHUB_ENV"
           git -C "$tap" log -1 --format='%h %s'
-
-      - name: Start with the parent of this commit
-        if: matrix.method == 'Upgrade'
-        run: git -C "$TAP" checkout --detach HEAD^
-
-      - name: Install
-        timeout-minutes: 25
-        run: |
-          brew install --cask ckesselh/tap/guster-rad-daten ckesselh/tap/guster-rad
-          df -h /
-
-      - name: Check the previous installation
-        if: matrix.method == 'Upgrade'
-        timeout-minutes: 5
-        run: &check_installation |
-          version() { awk -F'"' '/^  version / {print $2}' "$TAP/Casks/$1.rb"; }
-          game=$(version guster-rad)
-          map=$(version guster-rad-daten)
-          brew list --cask --versions guster-rad | grep -Fx "guster-rad $game"
-          brew list --cask --versions guster-rad-daten | grep -Fx "guster-rad-daten $map"
+          cat >"$RUNNER_TEMP/casks" <<'SH'
           folder="$HOME/Library/Application Support/Guster-Rad"
-          data="$folder/GusterRad-v$map-daten.pck"
-          shopt -s nullglob
-          maps=("$folder"/*.pck)
-          ls -la "$folder"
-          test "${#maps[@]}" -eq 1
-          test "${maps[0]}" = "$data"
-          test -s "$data"
-          echo "DATA=$data" >>"$GITHUB_ENV"
+          version() { awk -F'"' '/^  version / {print $2}' "$TAP/Casks/$1.rb"; }
+          check() {
+            local token
+            brew list --cask --versions >installed
+            for token in "$@"; do
+              grep -Fx "$token $(version "$token")" installed
+            done
+          }
+          mounted() {
+            local path
+            while IFS= read -r path; do
+              grep -qxF "land: $path" "$1" || return 1
+            done <"$RUNNER_TEMP/maps"
+          }
+          SH
 
-      - name: Clear the downloads and upgrade to this commit
-        if: matrix.method == 'Upgrade'
+      - name: Install the app alone
+        if: matrix.method == 'Install'
         timeout-minutes: 25
         run: |
+          source "$RUNNER_TEMP/casks"
+          brew install --cask ckesselh/tap/guster-rad
+          check guster-rad
+          if grep -q '^guster-rad-daten' installed; then exit 1; fi
+
+      - name: Upgrade a legacy installation from the parent commit
+        if: matrix.method == 'Upgrade'
+        timeout-minutes: 40
+        run: |
+          source "$RUNNER_TEMP/casks"
+          git -C "$TAP" checkout --detach HEAD^
+          brew install --cask ckesselh/tap/guster-rad-daten ckesselh/tap/guster-rad
+          check guster-rad guster-rad-daten
+          old="$folder/GusterRad-v$(version guster-rad-daten)-daten.pck"
+          test -s "$old"
           brew cleanup --prune=all guster-rad guster-rad-daten
-          df -h /
           git -C "$TAP" checkout --detach "$GITHUB_SHA"
-          brew upgrade --cask guster-rad-daten
-          brew upgrade --cask guster-rad
-          df -h /
+          brew upgrade --cask guster-rad-daten guster-rad
+          check guster-rad guster-rad-daten
+          current="$folder/GusterRad-v$(version guster-rad-daten)-daten.pck"
+          test -s "$current"
+          if [[ "$current" != "$old" ]]; then test ! -e "$old"; fi
 
       - name: Spelling of the casks
         timeout-minutes: 5
         run: brew style --cask ckesselh/tap/guster-rad ckesselh/tap/guster-rad-daten
-
-      - name: Check the installation of this commit
-        timeout-minutes: 5
-        run: *check_installation
 
       - name: Check the app and its signature
         timeout-minutes: 5
@@ -122,20 +122,87 @@ jobs:
             exit 1
           fi
 
-      # --quit-after: pictures until it ends. The words of the game reach a file only when it ends by itself.
-      - name: The game finds its map data
-        timeout-minutes: 5
+      # Headless first start only accepts a loopback test server. Stream the actual
+      # release assets through it. The game's own helper still verifies every byte.
+      - name: Download missing maps on first start and start again offline
+        timeout-minutes: 30
+        env:
+          METHOD: ${{ matrix.method }}
         run: |
-          GR_TEST=1 "$APP/Contents/MacOS/Guster-Rad" --headless --audio-driver Dummy --quit-after 5 </dev/null 2>&1 | tee start.log
-          grep -qxF "land: $DATA" start.log
+          source "$RUNNER_TEMP/casks"
+          curl -fsSL --retry 3 "https://github.com/ckesselh/gusterath-download/releases/download/v$(version guster-rad)/DATEIEN.txt" -o DATEIEN.txt
+          python3 -u - <<'PY'
+          import os, re, shutil, subprocess, threading, urllib.request
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+          from pathlib import Path
+
+          folder = Path.home() / "Library/Application Support/Guster-Rad"
+          sources, paths, needed, requests = {}, {}, set(), set()
+          for row in Path("DATEIEN.txt").read_text().splitlines()[2:]:
+              digest, length, name = row.split()[:3]
+              match = re.fullmatch(r"GusterRad-(v\d+\.\d+\.\d+-beta)-daten(?:-(\d+))?\.pck", name)
+              if not match:
+                  continue
+              slot = int(match[2] or 1)
+              assert slot not in paths
+              sources["/" + name] = f"https://github.com/ckesselh/gusterath-download/releases/download/{match[1]}/{name}"
+              if slot == 1 and os.environ["METHOD"] == "Upgrade":
+                  path = folder / name
+                  assert path.stat().st_size == int(length)
+              else:
+                  path = folder / "geladen" / name
+                  assert not path.exists()
+                  needed.add("/" + name)
+              paths[slot] = (path, int(length), digest)
+          assert paths and sorted(paths) == list(range(1, len(paths)+1))
+
+          class Relay(BaseHTTPRequestHandler):
+              def do_GET(self):
+                  if self.path not in needed:
+                      self.send_error(404)
+                      return
+                  requests.add(self.path)
+                  req = urllib.request.Request(sources[self.path])
+                  if "Range" in self.headers:
+                      req.add_header("Range", self.headers["Range"])
+                  with urllib.request.urlopen(req, timeout=40) as data:
+                      self.send_response(data.status)
+                      for header in ("Content-Length", "Content-Range"):
+                          if header in data.headers:
+                              self.send_header(header, data.headers[header])
+                      self.end_headers()
+                      shutil.copyfileobj(data, self.wfile, 1024 * 1024)
+
+          cmd = [os.environ["APP"] + "/Contents/MacOS/Guster-Rad", "--headless", "--audio-driver", "Dummy", "--quit-after", "5"]
+          with ThreadingHTTPServer(("127.0.0.1", 0), Relay) as server:
+              threading.Thread(target=server.serve_forever, daemon=True).start()
+              url = f"http://127.0.0.1:{server.server_port}/"
+              with open("start.log", "w") as log:
+                  result = subprocess.run(cmd, env=dict(os.environ, GR_TEST="1", GR_MAP_URL=url),
+                                          stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+              server.shutdown()
+          print(Path("start.log").read_text())
+          result.check_returncode()
+          assert requests == needed, (requests, needed)
+          with (Path(os.environ["RUNNER_TEMP"]) / "maps").open("w") as out:
+              for slot in sorted(paths):
+                  path, length, digest = paths[slot]
+                  assert path.stat().st_size == length
+                  assert subprocess.check_output(["shasum", "-a", "256", path], text=True).split()[0] == digest
+                  print(path, file=out)
+          PY
+          mounted start.log
+          GR_TEST=1 "$APP/Contents/MacOS/Guster-Rad" --headless --audio-driver Dummy --quit-after 5 </dev/null 2>&1 | tee offline.log
+          mounted offline.log
 
       # The way a double click takes, past Gatekeeper.
       - name: macOS opens the app without asking
         timeout-minutes: 5
         run: |
+          source "$RUNNER_TEMP/casks"
           open -n -g --env GR_TEST=1 --stdout "$PWD/open.log" --stderr "$PWD/open.err" "$APP" --args --headless --audio-driver Dummy --quit-after 5
           for _ in $(seq 120); do
-            if grep -qF "land: $DATA" open.log 2>/dev/null; then
+            if mounted open.log 2>/dev/null; then
               cat open.log
               exit 0
             fi
@@ -224,9 +291,14 @@ jobs:
           saved="$HOME/Library/Application Support/Godot/app_userdata/Guster-Rad"
           mkdir -p "$saved"
           echo "a saved game" >"$saved/spielstand.cfg"
-          brew uninstall --cask guster-rad guster-rad-daten
+          source "$RUNNER_TEMP/casks"
+          brew uninstall --cask guster-rad
           test ! -e "$APP"
-          test ! -e "$DATA"
           test -s "$saved/spielstand.cfg"
+          while IFS= read -r path; do test -s "$path"; done <"$RUNNER_TEMP/maps"
+          if grep -q '^guster-rad-daten ' installed; then
+            brew uninstall --cask guster-rad-daten
+            test ! -e "$folder/GusterRad-v$(version guster-rad-daten)-daten.pck"
+          fi
           echo "What is left:"
           find "$HOME/Library" "$HOME/Pictures" \( -iname '*gusterrad*' -o -iname '*guster-rad*' \) -print 2>/dev/null || true

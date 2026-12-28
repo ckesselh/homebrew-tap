@@ -1,6 +1,6 @@
 cask "guster-rad-daten" do
-  version "0.2.1-beta"
-  sha256 "18c643e222c8ca7277e464c82b2e243e0955bdaff7b92c70a52325ea05c82420"
+  version "0.2.3-beta"
+  sha256 "cceba7a66589d6ff31261c66a386d9f5d627b717800b2fab0cda2e2227e964fd"
 
   url "https://github.com/ckesselh/gusterath-download/releases/download/v#{version}/GusterRad-v#{version}-daten.pck"
   name "Guster-Rad: Kartendaten"
