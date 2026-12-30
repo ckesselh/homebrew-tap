@@ -1,6 +1,6 @@
 cask "guster-rad" do
-  version "0.2.3-beta"
-  sha256 "f044f8b2d714b5300487a88030b44beb865a8ed1c6644a96407445155b69ab07"
+  version "0.2.4-beta"
+  sha256 "8238c2b5729d3f324d46b9852e1d2c97f494512173a6a0740ed2236c876e294a"
 
   url "https://github.com/ckesselh/gusterath-download/releases/download/v#{version}/GusterRad-v#{version}-macos-universal.zip"
   name "Guster-Rad"
